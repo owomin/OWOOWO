@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibe Order - 簡易點餐系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&display=swap');
+        body {
+            font-family: 'Noto+Sans+TC', sans-serif;
+            background-color: #f8fafc;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .order-card:hover {
+            transform: translateY(-5px);
+            transition: all 0.3s ease;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="app" class="max-w-md mx-auto min-h-screen flex flex-col">
+        
+        <!-- 登入頁面 -->
+        <div id="login-screen" class="flex-1 flex flex-col justify-center p-8">
+            <div class="text-center mb-10">
+                <h1 class="text-4xl font-bold text-orange-500 mb-2">Vibe Order</h1>
+                <p class="text-slate-500">串接 Google 試算表的點餐實驗</p>
+            </div>
+            <div class="glass p-6 rounded-3xl shadow-xl">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-1">帳號</label>
+                        <input type="text" id="username" class="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-orange-400 outline-none" placeholder="輸入名稱">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1">密碼</label>
+                        <input type="password" id="password" class="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-orange-400 outline-none" placeholder="預設 1234">
+                    </div>
+                    <button onclick="handleLogin()" class="w-full bg-orange-500 text-white font-bold py-3 rounded-xl hover:bg-orange-600 transition shadow-lg">
+                        進入系統
+                    </button>
+                </div>
+                <p class="text-center text-xs text-slate-400 mt-6">提示：這是一個示範前端介面</p>
+            </div>
+        </div>
+
+        <!-- 主選單頁面 (預設隱藏) -->
+        <div id="main-screen" class="hidden flex-1 flex flex-col">
+            <header class="p-6 flex justify-between items-center bg-white shadow-sm sticky top-0 z-10">
+                <div>
+                    <h2 id="welcome-text" class="text-xl font-bold">你好，</h2>
+                    <p class="text-xs text-slate-500">今天想吃點什麼？</p>
+                </div>
+                <button onclick="handleLogout()" class="text-slate-400 hover:text-red-500 text-sm">登出</button>
+            </header>
+
+            <main class="p-6 flex-1">
+                <div class="grid grid-cols-1 gap-4" id="menu-list">
+                    <!-- 菜單項目由 JS 生成 -->
+                </div>
+            </main>
+
+            <!-- 購物車底部摘要 -->
+            <div id="cart-footer" class="p-6 bg-white border-t border-slate-100 shadow-2xl sticky bottom-0">
+                <div class="flex justify-between items-center mb-4">
+                    <span class="text-slate-500">總金額</span>
+                    <span class="text-2xl font-bold text-orange-600" id="total-price">$ 0</span>
+                </div>
+                <button id="submit-order-btn" onclick="submitOrder()" class="w-full bg-slate-900 text-white font-bold py-4 rounded-2xl hover:bg-black transition flex justify-center items-center gap-2">
+                    <span id="btn-text">確認送出訂單</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 簡易 Modal 訊息框 -->
+    <div id="modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-6">
+        <div class="bg-white rounded-3xl p-8 max-w-xs w-full text-center">
+            <div id="modal-icon" class="text-4xl mb-4">✅</div>
+            <h3 id="modal-title" class="text-xl font-bold mb-2">訂單已送出</h3>
+            <p id="modal-msg" class="text-slate-500 mb-6 text-sm">您的點餐資料已同步至 Google 試算表。</p>
+            <button onclick="closeModal()" class="w-full py-3 bg-slate-100 rounded-xl font-bold">關閉</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 設定區 (請在此處填寫您的 Google Apps Script URL) ---
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzk85PUI24aRAgO8-bH_L1aBVG_c72nB2GmXgwmKq7ucH-YL7dY9-wxKZxfF2JOEjok/exec"; 
+
+        // 模擬菜單資料
+        const menu = [
+            { id: 1, name: "經典美式咖啡", price: 85, icon: "☕" },
+            { id: 2, name: "拿鐵咖啡", price: 110, icon: "🥛" },
+            { id: 3, name: "熔岩巧克力蛋糕", price: 120, icon: "🍰" },
+            { id: 4, name: "培根蛋貝果", price: 95, icon: "🥯" }
+        ];
+
+        let currentUser = null;
+        let cart = {};
+
+        // 登入邏輯
+        function handleLogin() {
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+
+            if (user && pass === "1234") {
+                currentUser = user;
+                document.getElementById('welcome-text').innerText = `你好，${user}`;
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-screen').classList.remove('hidden');
+                renderMenu();
+            } else {
+                showModal("❌", "登入失敗", "請輸入帳號並使用預設密碼 1234");
+            }
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            cart = {};
+            document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('main-screen').classList.add('hidden');
+        }
+
+        // 渲染菜單
+        function renderMenu() {
+            const container = document.getElementById('menu-list');
+            container.innerHTML = menu.map(item => `
+                <div class="order-card glass p-4 rounded-2xl flex justify-between items-center shadow-sm">
+                    <div class="flex items-center gap-4">
+                        <span class="text-3xl">${item.icon}</span>
+                        <div>
+                            <h4 class="font-bold">${item.name}</h4>
+                            <p class="text-orange-500 font-medium">$${item.price}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 bg-white/50 rounded-lg p-1">
+                        <button onclick="updateCart(${item.id}, -1)" class="w-8 h-8 flex items-center justify-center rounded-md bg-slate-100">-</button>
+                        <span class="font-bold min-w-[1.5rem] text-center" id="qty-${item.id}">0</span>
+                        <button onclick="updateCart(${item.id}, 1)" class="w-8 h-8 flex items-center justify-center rounded-md bg-orange-500 text-white">+</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 更新購物車
+        function updateCart(id, change) {
+            if (!cart[id]) cart[id] = 0;
+            cart[id] = Math.max(0, cart[id] + change);
+            
+            document.getElementById(`qty-${id}`).innerText = cart[id];
+            calculateTotal();
+        }
+
+        function calculateTotal() {
+            let total = 0;
+            Object.keys(cart).forEach(id => {
+                const item = menu.find(m => m.id == id);
+                total += item.price * cart[id];
+            });
+            document.getElementById('total-price').innerText = `$ ${total}`;
+        }
+
+        // 送出訂單至 Google 試算表
+        async function submitOrder() {
+            const total = document.getElementById('total-price').innerText;
+            if (total === "$ 0") {
+                showModal("🤔", "購物車是空的", "請先點選想吃的餐點再送出。");
+                return;
+            }
+
+            const items = menu
+                .filter(item => cart[item.id] > 0)
+                .map(item => `${item.name} x${cart[item.id]}`)
+                .join(', ');
+
+            const btn = document.getElementById('submit-order-btn');
+            const btnText = document.getElementById('btn-text');
+            
+            // UI Loading 狀態
+            btn.disabled = true;
+            btn.classList.add('opacity-50');
+            btnText.innerText = "傳送中...";
+
+            const orderData = {
+                user: currentUser,
+                items: items,
+                total: total,
+                timestamp: new Date().toLocaleString()
+            };
+
+            // 如果沒有設定 URL，則模擬成功
+            if (!GOOGLE_SCRIPT_URL) {
+                setTimeout(() => {
+                    resetUI(btn, btnText);
+                    showModal("✅", "模擬成功", "尚未設定 Google Script URL，資料僅在控制台輸出：" + JSON.stringify(orderData));
+                    console.log("Order Data:", orderData);
+                }, 1500);
+                return;
+            }
+
+            try {
+                // 使用 fetch 發送到 Google Apps Script
+                await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // Google Apps Script 常用的模式
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(orderData)
+                });
+
+                showModal("✅", "訂單已同步", "您的點餐資料已成功存入 Google 試算表！");
+                cart = {};
+                renderMenu();
+                calculateTotal();
+
+            } catch (error) {
+                showModal("⚠️", "傳送失敗", "連線至試算表時發生錯誤，請檢查 URL 設定。");
+            } finally {
+                resetUI(btn, btnText);
+            }
+        }
+
+        function resetUI(btn, btnText) {
+            btn.disabled = false;
+            btn.classList.remove('opacity-50');
+            btnText.innerText = "確認送出訂單";
+        }
+
+        // Modal 控制
+        function showModal(icon, title, msg) {
+            document.getElementById('modal-icon').innerText = icon;
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-msg').innerText = msg;
+            document.getElementById('modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
